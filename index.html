@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Supabase Calendar Admin Uploader</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f7f6;
+            color: #333;
+        }
+        .container {
+            max-width: 700px;
+            margin: auto;
+            background: #fff;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        h2 {
+            text-align: center;
+            color: #06b6d4; /* Supabase blue */
+            margin-bottom: 25px;
+            padding-top: 15px;
+        }
+        hr {
+            border: 0;
+            border-top: 1px dashed #ccc;
+            margin: 40px 0;
+        }
+        form {
+            padding: 20px;
+            border: 1px solid #eee;
+            border-radius: 8px;
+            background-color: #fafafa;
+        }
+        label {
+            display: block;
+            margin-top: 15px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        input[type="date"], input[type="number"], input[type="text"], textarea, input[type="file"], button {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+        textarea {
+            resize: vertical;
+        }
+        button {
+            background-color: #06b6d4;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+        button:hover {
+            background-color: #0595b1;
+        }
+        .status-box {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 5px;
+            text-align: center;
+            font-weight: bold;
+            min-height: 40px; 
+        }
+        .success {
+            background-color: #d1e7dd;
+            color: #0f5132;
+            border: 1px solid #badbcc;
+        }
+        .error {
+            background-color: #f8d7da;
+            color: #842029;
+            border: 1px solid #f5c2c7;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        
+        <h2>🗓️ Daily Content Uploader</h2>
+        <form id="daily-upload-form">
+            <label for="upload-date">Date (e.g., 2026-01-01):</label>
+            <input type="date" id="daily-upload-date" required>
+
+            <label for="short-title">Short Title (Optional - Flower Name):</label>
+            <input type="text" id="daily-short-title" maxlength="255">
+
+            <label for="daily-text">Complete Daily Information (Text):</label>
+            <textarea id="daily-text" rows="8" required placeholder="Enter the detailed description and stacked information for the day."></textarea>
+
+            <label for="daily-file">Daily Media File (Image/Video):</label>
+            <input type="file" id="daily-file" accept="image/*,video/*" required>
+
+            <button type="submit">Upload & Save Daily Content</button>
+        </form>
+        <p id="daily-status-message" class="status-box"></p>
+
+        <hr>
+
+        <h2>🌸 Monthly Image Uploader</h2>
+        <form id="monthly-upload-form">
+            <label for="upload-month-number">Month Number (1 = Jan, 12 = Dec):</label>
+            <input type="number" id="upload-month-number" min="1" max="12" required>
+
+            <label for="upload-month-name">Month Name (e.g., January):</label>
+            <input type="text" id="upload-month-name" required>
+            
+            <label for="monthly-file">Monthly Flower/Theme Image (Image Only):</label>
+            <input type="file" id="monthly-file" accept="image/*" required>
+
+            <button type="submit">Upload & Save Month Image</button>
+        </form>
+        <p id="monthly-status-message" class="status-box"></p>
+    </div>
+
+    <script type="module">
+        // Import the Supabase client library directly from a CDN
+        import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+        // ====================================================================
+        // !!! 🚨 IMPORTANT: REPLACE THESE WITH YOUR ACTUAL KEYS 🚨 !!!
+        // ====================================================================
+        const SUPABASE_URL = 'https://fiijbjuhbypsyqyqogxt.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZpaWpianVoYnlwc3lxeXFvZ3h0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjU3NzA3NTMsImV4cCI6MjA4MTM0Njc1M30.MWW8oYg_3kZnPAp-gjY3mSAyqNFmOyDtZ5Pnicz-AcU';
+        
+        // Initialize the Supabase Client
+        const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        // ====================================================================
+
+
+        // --- Helper Function to manage status messages ---
+        function updateStatus(elementId, message, type) {
+            const element = document.getElementById(elementId);
+            element.textContent = message;
+            element.className = 'status-box ' + type; 
+        }
+
+        // =======================================================
+        // 1. DAILY UPLOAD LOGIC
+        // =======================================================
+        const dailyForm = document.getElementById('daily-upload-form');
+
+        dailyForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            // Gather input values
+            const dateInput = document.getElementById('daily-upload-date').value;
+            const titleInput = document.getElementById('daily-short-title').value;
+            const textInput = document.getElementById('daily-text').value;
+            const fileInput = document.getElementById('daily-file');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                updateStatus('daily-status-message', '❌ Please select a media file.', 'error');
+                return;
+            }
+
+            updateStatus('daily-status-message', '⏳ Processing: Uploading file...', '');
+            
+            try {
+                // --- STEP 1: UPLOAD FILE TO STORAGE ---
+                const filePath = `daily/${dateInput}/${file.name}`;
+                
+                const { error: uploadError } = await supabase.storage
+                    .from('calendar-media') 
+                    .upload(filePath, file, { cacheControl: '3600', upsert: true });
+
+                if (uploadError) throw uploadError;
+
+                const { data: { publicUrl } } = supabase.storage
+                    .from('calendar-media')
+                    .getPublicUrl(filePath);
+                
+                // --- STEP 2: UPDATE DATABASE ENTRY ---
+                updateStatus('daily-status-message', '⏳ Processing: Updating database...', '');
+
+                const { error: dbError } = await supabase
+                    .from('daily_entries')
+                    .update({
+                        short_title: titleInput,
+                        daily_info: textInput,
+                        media_url: publicUrl,
+                        media_type: file.type
+                    })
+                    .eq('calendar_date', dateInput)
+                    .select(); // Use select() to ensure the operation completes
+
+                if (dbError) throw dbError;
+
+                updateStatus('daily-status-message', `✅ Success! Content for ${dateInput} saved.`, 'success');
+                dailyForm.reset(); 
+
+            } catch (error) {
+                console.error("Daily Upload Error:", error);
+                updateStatus('daily-status-message', `❌ An error occurred: ${error.message}. Check the console for details.`, 'error');
+            }
+        });
+
+
+        // =======================================================
+        // 2. MONTHLY UPLOAD LOGIC
+        // =======================================================
+        const monthlyForm = document.getElementById('monthly-upload-form');
+
+        monthlyForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const monthNumber = document.getElementById('upload-month-number').value;
+            const monthName = document.getElementById('upload-month-name').value;
+            const fileInput = document.getElementById('monthly-file');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                updateStatus('monthly-status-message', '❌ Please select a monthly image file.', 'error');
+                return;
+            }
+
+            updateStatus('monthly-status-message', '⏳ Processing: Uploading monthly file...', '');
+
+            try {
+                // --- STEP 1: UPLOAD FILE TO STORAGE (e.g., 'monthly/1_january.png') ---
+                const filePath = `monthly/${monthNumber}_${monthName.toLowerCase().replace(/\s/g, '-')}.${file.name.split('.').pop()}`;
+                
+                const { error: uploadError } = await supabase.storage
+                    .from('calendar-media') 
+                    .upload(filePath, file, { cacheControl: '3600', upsert: true });
+
+                if (uploadError) throw uploadError;
+
+                const { data: { publicUrl } } = supabase.storage
+                    .from('calendar-media')
+                    .getPublicUrl(filePath);
+
+                // --- STEP 2: UPSERT (Insert or Update) MONTHLY_DETAILS TABLE ---
+                updateStatus('monthly-status-message', '⏳ Processing: Updating database...', '');
+
+                const { error: dbError } = await supabase
+                    .from('monthly_details')
+                    .upsert({
+                        month_number: monthNumber,
+                        month_name: monthName,
+                        month_image_url: publicUrl
+                    }, { onConflict: 'month_number' }); // If the month_number exists, update the row
+
+                if (dbError) throw dbError;
+
+                updateStatus('monthly-status-message', `✅ Success! Image for ${monthName} saved.`, 'success');
+                monthlyForm.reset(); 
+
+            } catch (error) {
+                console.error("Monthly Upload Error:", error);
+                updateStatus('monthly-status-message', `❌ An error occurred: ${error.message}.`, 'error');
+            }
+        });
+    </script>
+
+</body>
+</html>
